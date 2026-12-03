@@ -21,6 +21,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Check latest stable upstream release
         id: check
@@ -57,19 +58,20 @@ jobs:
       - name: Pull upstream into master and mirror tag
         if: steps.check.outputs.release_exists == 'false'
         env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_MIRROR_TOKEN || github.token }}
           TAG: ${{ steps.check.outputs.tag }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git remote add upstream https://github.com/unchihugo/FluentFlyout.git
-          git fetch upstream master
-          git fetch upstream "refs/tags/${TAG}:refs/tags/${TAG}"
+          git fetch --no-tags upstream master
+          git fetch --no-tags upstream "refs/tags/${TAG}:refs/tags/${TAG}"
           git checkout master
-          # Safe merge: stop on conflicts instead of overwriting custom EXE workflows.
-          git merge --no-edit upstream/master
-          git push origin HEAD:master
-          git push origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          git merge --no-ff -m 'chore(mirror): merge upstream master [skip ci]' upstream/master
+          git -c credential.https://github.com.helper= \
+            -c 'credential.https://github.com.helper=!gh auth git-credential' \
+            push --atomic origin HEAD:refs/heads/master "refs/tags/${TAG}:refs/tags/${TAG}"
 
       - name: Create fork release with original title and Markdown
         if: steps.check.outputs.release_exists == 'false'
